@@ -33,7 +33,7 @@ from services.dispositions import extract_dispositions, transcript_from_history
 from services.events import EventLogger
 from services.pii import mask_value
 from services.pipeline import build_room_options, build_session, load_vad
-from services.pricing import pricing_for
+from services.pricing import LLM_PRICES_USD_PER_M, pricing_for
 from services.runtime import apply_agent_overrides, post_call_record, resolve_agent
 from services.safety import CallGuard
 
@@ -82,7 +82,7 @@ async def entrypoint(ctx: JobContext) -> None:
     session = build_session(config, vad)
 
     # ── observability ─────────────────────────────────────────────────────────
-    call_metrics = CallMetrics(pricing=config.pricing)
+    call_metrics = CallMetrics(pricing=config.pricing, llm_prices=LLM_PRICES_USD_PER_M)
     tool_calls: list[dict] = []
     close_info: dict = {}
     started_at = time.time()

@@ -86,6 +86,7 @@ class SafetySettings:
     max_call_seconds: int = 360          # hard stop so a stuck call can't burn money
     user_away_timeout: float = 12.0      # s of mutual silence before user is "away"
     max_inactivity_prompts: int = 2      # "hello?" nudges before hanging up
+    no_answer_seconds: float = 20.0      # hang up if the caller hasn't spoken at all by then (no mic, no one there)
     inactivity_message: str = "Hello Sir, क्या आप मेरी आवाज़ सुन पा रहे हैं?"
     closing_message: str = "समय देने के लिए धन्यवाद, आपका दिन शुभ हो।"
 
@@ -210,6 +211,7 @@ def load_safety_settings() -> SafetySettings:
         max_call_seconds=_env_int("MAX_CALL_SECONDS", d.max_call_seconds),
         user_away_timeout=_env_float("USER_AWAY_TIMEOUT", d.user_away_timeout),
         max_inactivity_prompts=_env_int("MAX_INACTIVITY_PROMPTS", d.max_inactivity_prompts),
+        no_answer_seconds=_env_float("NO_ANSWER_SECONDS", d.no_answer_seconds),
         inactivity_message=os.getenv("INACTIVITY_MESSAGE", d.inactivity_message),
         closing_message=os.getenv("CLOSING_MESSAGE", d.closing_message),
     )

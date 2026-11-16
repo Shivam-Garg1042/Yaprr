@@ -60,3 +60,19 @@ def test_fallback_chain_skips_providers_without_keys(monkeypatch):
                llm_fallbacks=(LLMSpec("openai", "gpt-4.1-mini"), LLMSpec("google", "gemini-3.5-flash")))
     llm = build_llm(cfg)
     assert [x.model for x in llm._llm_instances] == ["qwen/qwen3.8-27b", "gemini-3.5-flash"]  # openai skipped: no key
+
+
+def test_llm_without_a_key_is_skipped_not_fatal(monkeypatch):
+    """OpenAI primary with no OPENAI_API_KEY: the call still runs on the Groq fallback."""
+    import dataclasses
+    from services.config import AppConfig, LLMSpec
+    from services.pipeline import build_llm
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    cfg = AppConfig(livekit_url="x", livekit_api_key="x", livekit_api_secret="x", deepgram_api_key="x",
+                    google_api_key="", cartesia_api_key="x")
+    cfg = dataclasses.replace(cfg, llm_provider="openai", llm_model="gpt-4.1-mini", llm_base_url="", llm_api_key="",
+                              llm_fallbacks=(LLMSpec("groq", "qwen/qwen3.8-27b", "none"),))
+    llm = build_llm(cfg)
+    assert "groq" in str(getattr(llm, "_opts", "")) or getattr(llm, "model", "") == "qwen/qwen3.8-27b"

@@ -58,3 +58,17 @@ def test_cost_estimate():
     assert c["usd"]["total"] == 0.14
     assert c["inr_total"] == 14.0 and c["inr_per_minute"] == 7.0
     assert c["inr"]["tts"] == 10.0 and c["inr"]["total"] == 14.0
+
+
+def test_each_model_is_priced_at_its_own_rate():
+    """A turn served by a fallback model is billed at the fallback's price, not the primary's."""
+    p = Pricing(stt_usd_per_min=0, llm_usd_per_m_input=1.0, llm_usd_per_m_output=1.0, tts_usd_per_m_chars=0,
+                platform_usd_per_min=0, usd_to_inr=100.0)
+    m = CallMetrics(pricing=p, llm_prices={"primary": (2.0, 0.0), "backup": (0.5, 0.0)})
+    for label, tokens in (("primary", 1_000_000), ("backup-2025-04-14", 1_000_000), ("unknown", 1_000_000)):
+        lm = _llm("s", 0.3, pin=tokens, pout=0)
+        lm.label = label
+        m.on_metrics(lm)
+    c = m.cost_summary(call_seconds=60)
+    assert c["usd"]["llm"] == 3.5  # 2.0 + 0.5 + 1.0 (unknown model -> default rate)
+    assert m.usage.llm_tokens_by_model["backup-2025-04-14"] == [1_000_000, 0]

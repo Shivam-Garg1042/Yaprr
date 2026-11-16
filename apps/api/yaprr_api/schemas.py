@@ -42,13 +42,16 @@ class LLMSpec(BaseModel):
 
 
 class LLMConfig(BaseModel):
-    provider: Provider = "groq"
-    model: str = "qwen/qwen3.8-27b"
+    # OpenAI primary: paid and steady. Groq free tier is faster per token but rate-limits (429)
+    # mid-call, which caused 8 s turns. Groq stays as the first fallback.
+    provider: Provider = "openai"
+    model: str = "gpt-4.1-mini"
     temperature: float = Field(0.4, ge=0, le=1.5)
-    reasoning_effort: str = "none"  # groq qwen: none; gpt-oss: low; ignored by google
+    reasoning_effort: str = ""  # groq qwen: none; gpt-oss: low; ignored by google and gpt-4.1
     # Tried in order when the primary errors or hangs. Use other providers: one outage shouldn't take all.
-    fallbacks: list[LLMSpec] = Field(default_factory=lambda: [LLMSpec(provider="google", model="gemini-3.5-flash")],
-                                     max_length=3)
+    fallbacks: list[LLMSpec] = Field(default_factory=lambda: [
+        LLMSpec(provider="groq", model="qwen/qwen3.8-27b", reasoning_effort="none"),
+        LLMSpec(provider="google", model="gemini-3.5-flash")], max_length=3)
 
     @model_validator(mode="before")
     @classmethod

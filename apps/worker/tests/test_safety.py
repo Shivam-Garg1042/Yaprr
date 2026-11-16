@@ -53,3 +53,28 @@ def test_max_duration_ends_call():
         assert s.closed and g.end_reason == "max_duration"
         assert s.said[-1] == g.settings.closing_message
     asyncio.run(run())
+
+
+def test_hangs_up_when_the_caller_never_speaks():
+    async def run():
+        s, events = FakeSession(), []
+        g = CallGuard(s, SafetySettings(max_call_seconds=0, no_answer_seconds=0.02), lambda t, p: events.append(t))
+        g.start()
+        await asyncio.sleep(0.05)
+        return s, g
+
+    s, g = asyncio.run(run())
+    assert s.closed and g.end_reason == "no_answer"
+
+
+def test_no_answer_timer_is_cancelled_once_the_caller_speaks():
+    async def run():
+        s = FakeSession()
+        g = CallGuard(s, SafetySettings(max_call_seconds=0, no_answer_seconds=0.03), lambda t, p: None)
+        g.start()
+        s.handlers["user_state_changed"](SimpleNamespace(new_state="speaking"))
+        await asyncio.sleep(0.05)
+        return s, g
+
+    s, g = asyncio.run(run())
+    assert not s.closed and g.end_reason is None

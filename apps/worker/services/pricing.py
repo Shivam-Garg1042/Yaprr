@@ -14,6 +14,8 @@ from services.config import AppConfig, Pricing
 LLM_PRICES_USD_PER_M: dict[str, tuple[float, float]] = {
     "qwen/qwen3.8-27b": (0.80, 4.00),  # Groq
     "gemini-2.5-flash": (0.30, 2.50),
+    "gpt-4.1-mini": (0.40, 1.60),  # OpenAI, checked 2026-11-16
+    "gpt-4.1-nano": (0.10, 0.40),
 }
 
 

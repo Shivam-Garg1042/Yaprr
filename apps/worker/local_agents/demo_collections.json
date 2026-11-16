@@ -30,11 +30,22 @@
       "speed": 1.1
     },
     "llm": {
-      "provider": "groq",
-      "model": "qwen/qwen3.8-27b",
+      "provider": "openai",
+      "model": "gpt-4.1-mini",
       "temperature": 0.4,
-      "reasoning_effort": "none",
-      "fallback_model": "gemini-3.5-flash"
+      "reasoning_effort": "",
+      "fallbacks": [
+        {
+          "provider": "groq",
+          "model": "qwen/qwen3.8-27b",
+          "reasoning_effort": "none"
+        },
+        {
+          "provider": "google",
+          "model": "gemini-3.5-flash",
+          "reasoning_effort": ""
+        }
+      ]
     },
     "stt": {
       "provider": "deepgram",

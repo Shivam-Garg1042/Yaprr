@@ -72,11 +72,15 @@ class Usage:
     tts_audio_seconds: float = 0.0
     llm_requests_by_model: dict[str, int] = field(default_factory=dict)  # shows how often fallbacks served
     llm_failovers: int = 0  # primary marked unavailable during the call
+    llm_tokens_by_model: dict[str, list[int]] = field(default_factory=dict)  # model -> [input, output]
 
 
 @dataclass
 class CallMetrics:
     pricing: Pricing = field(default_factory=Pricing)
+    # USD per 1M tokens (input, output) per model, so a turn served by a fallback is priced at
+    # the fallback's rate. Models missing here use pricing.llm_usd_per_m_*.
+    llm_prices: dict[str, tuple[float, float]] = field(default_factory=dict)
     usage: Usage = field(default_factory=Usage)
     _turns: dict[str, _Turn] = field(default_factory=dict)
 
@@ -96,6 +100,9 @@ class CallMetrics:
             self.usage.llm_requests += 1
             model = (m.metadata.model_name if m.metadata else None) or m.label
             self.usage.llm_requests_by_model[model] = self.usage.llm_requests_by_model.get(model, 0) + 1
+            tokens = self.usage.llm_tokens_by_model.setdefault(model, [0, 0])
+            tokens[0] += m.prompt_tokens
+            tokens[1] += m.completion_tokens
             turn = self._turn(m.speech_id)
             if turn is not None and not m.cancelled and turn.llm_ttft is None:
                 turn.llm_ttft = m.ttft
@@ -124,10 +131,25 @@ class CallMetrics:
             "tts_ttfb": _stats(pick("tts_ttfb")),
         }
 
+    def _price(self, model: str) -> tuple[float, float]:
+        """Exact match, else the longest known prefix: APIs report dated names like gpt-4.1-mini-2025-04-14."""
+        if model in self.llm_prices:
+            return self.llm_prices[model]
+        known = [k for k in self.llm_prices if model.startswith(k)]
+        if known:
+            return self.llm_prices[max(known, key=len)]
+        return self.pricing.llm_usd_per_m_input, self.pricing.llm_usd_per_m_output
+
     def cost_summary(self, call_seconds: float) -> dict[str, Any]:
         p, u = self.pricing, self.usage
         stt = u.stt_audio_seconds / 60 * p.stt_usd_per_min
-        llm = (u.llm_input_tokens * p.llm_usd_per_m_input + u.llm_output_tokens * p.llm_usd_per_m_output) / 1e6
+        if u.llm_tokens_by_model:
+            llm = 0.0
+            for model, (tin, tout) in u.llm_tokens_by_model.items():
+                pin, pout = self._price(model)
+                llm += (tin * pin + tout * pout) / 1e6
+        else:
+            llm = (u.llm_input_tokens * p.llm_usd_per_m_input + u.llm_output_tokens * p.llm_usd_per_m_output) / 1e6
         tts = u.tts_characters * p.tts_usd_per_m_chars / 1e6
         platform = call_seconds / 60 * p.platform_usd_per_min
         total = stt + llm + tts + platform

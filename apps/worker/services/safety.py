@@ -4,6 +4,10 @@ Prompt rules ("hang up on voicemail", "be polite") can fail; these can't:
   1. Max call duration: a hard timer ends the call politely.
   2. Inactivity: if caller and agent are both silent for `user_away_timeout`,
      nudge "hello?" up to N times, then hang up. Resets when the caller speaks.
+  3. No answer: if the caller hasn't said anything within `no_answer_seconds`
+     (mic blocked, nobody there), hang up. Seen live: a demo visitor whose mic never
+     sent audio kept a call open for the full 2 minutes, and (2) never fired because
+     with no audio the caller is never marked "away".
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ class CallGuard:
         self.inactivity_prompts = 0
         self.end_reason: str | None = None
         self._timer: asyncio.Task | None = None
+        self._no_answer: asyncio.Task | None = None
+        self.caller_spoke = False
         self._ending = False
 
     # ── lifecycle ────────────────────────────────────────────────────────────
@@ -32,15 +38,19 @@ class CallGuard:
         self.session.on("user_state_changed", self._on_user_state)
         if self.settings.max_call_seconds > 0:
             self._timer = asyncio.create_task(self._max_duration_timer(), name="max_call_duration")
+        if self.settings.no_answer_seconds > 0:
+            self._no_answer = asyncio.create_task(self._no_answer_timer(), name="no_answer")
 
     def stop(self) -> None:
-        if self._timer and not self._timer.done():
-            self._timer.cancel()
+        for task in (self._timer, self._no_answer):
+            if task and not task.done():
+                task.cancel()
 
     # ── handlers ─────────────────────────────────────────────────────────────
     def _on_user_state(self, ev: Any) -> None:
         if ev.new_state == "speaking":
             self.inactivity_prompts = 0
+            self.caller_spoke = True
             return
         if ev.new_state != "away" or self._ending:
             return
@@ -57,6 +67,11 @@ class CallGuard:
     async def _max_duration_timer(self) -> None:
         await asyncio.sleep(self.settings.max_call_seconds)
         await self.end_call("max_duration")
+
+    async def _no_answer_timer(self) -> None:
+        await asyncio.sleep(self.settings.no_answer_seconds)
+        if not self.caller_spoke:
+            await self.end_call("no_answer")
 
     async def end_call(self, reason: str) -> None:
         if self._ending:

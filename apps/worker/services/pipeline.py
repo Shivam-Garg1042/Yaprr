@@ -63,17 +63,19 @@ def build_llm(config: AppConfig):
     the failed one is health-checked in the background.
     Cross-provider on purpose: two models on the same provider share an outage.
     """
-    primary = _llm_for(config, config.llm_provider, config.llm_model, config.llm_reasoning_effort, primary=True)
-    chain = [primary]
-    for spec in config.llm_fallbacks:
-        if (spec.provider, spec.model) == (config.llm_provider, config.llm_model):
-            continue
+    specs = [(config.llm_provider, config.llm_model, config.llm_reasoning_effort, True)]
+    specs += [(f.provider, f.model, f.reasoning_effort, False) for f in config.llm_fallbacks
+              if (f.provider, f.model) != (config.llm_provider, config.llm_model)]
+    chain = []
+    for provider, model, effort, primary in specs:
         try:
-            chain.append(_llm_for(config, spec.provider, spec.model, spec.reasoning_effort))
-        except Exception as exc:  # noqa: BLE001 - e.g. missing key for that provider
-            logger.warning("[yaprr] skipping fallback %s:%s (%s)", spec.provider, spec.model, exc)
+            chain.append(_llm_for(config, provider, model, effort, primary=primary))
+        except Exception as exc:  # noqa: BLE001 - e.g. no key for that provider: skip it, don't drop the call
+            logger.warning("[yaprr] skipping LLM %s:%s (%s)", provider, model, exc)
+    if not chain:
+        raise RuntimeError("no usable LLM: set a key for the agent's primary model or one of its fallbacks")
     if len(chain) == 1:
-        return primary
+        return chain[0]
     return lk_llm.FallbackAdapter(chain, attempt_timeout=config.llm_attempt_timeout)
 
 

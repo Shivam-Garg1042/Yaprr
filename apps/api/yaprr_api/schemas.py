@@ -25,11 +25,22 @@ TOOL_CATALOG: dict[str, str] = {
 LLM_PROVIDERS = ("google", "groq", "openai", "cerebras")
 
 
+SARVAM_SPEAKERS = ("neha", "priya", "ritu", "pooja", "simran", "kavya", "ishita", "shreya", "roopa",
+                   "shubh", "rahul", "amit", "ratan", "rohan", "dev", "manan", "sumit", "aditya", "kabir", "varun")
+
+
 class VoiceConfig(BaseModel):
-    provider: Literal["cartesia"] = "cartesia"
-    voice_id: str = "f786b574-daa5-4673-aa0c-cbe3e8534c02"
+    provider: Literal["cartesia", "sarvam"] = "cartesia"
+    model: str = ""  # empty = provider default (cartesia: sonic-3, sarvam: bulbul:v3)
+    voice_id: str = "f786b574-daa5-4673-aa0c-cbe3e8534c02"  # Cartesia voice UUID, or a Sarvam speaker name
     language: str = "hi"
     speed: float = Field(1.1, ge=0.6, le=1.5)
+
+    @model_validator(mode="after")
+    def _speaker_fits_provider(self) -> VoiceConfig:
+        if self.provider == "sarvam" and self.voice_id not in SARVAM_SPEAKERS:
+            raise ValueError(f"Sarvam voice must be one of {', '.join(SARVAM_SPEAKERS)}")
+        return self
 
 
 Provider = Literal["google", "groq", "openai", "cerebras"]

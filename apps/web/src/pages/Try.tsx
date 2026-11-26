@@ -1,5 +1,5 @@
 import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, isViewer, type SessionOut } from "../api";
 import { LiveCall } from "../components/TalkToAgent";
@@ -13,6 +13,8 @@ export default function Try() {
   const [ended, setEnded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Wake the (scale-to-zero) voice worker while the visitor reads the page.
+  useEffect(() => { void api.warmup(); }, []);
 
   async function start() {
     setBusy(true);
@@ -44,7 +46,7 @@ export default function Try() {
           onDisconnected={end} onError={(e) => setError(e.message)}>
           <RoomAudioRenderer />
           <LiveCall room={session.room_name} version={session.agent_version} onEnd={end}
-            limitSeconds={limits.max_call_seconds} note={`Demo calls end automatically after ${minutes} min.`} />
+            limitSeconds={limits.max_call_seconds} note={`If the agent takes a few seconds to join, the server is waking up. Demo calls end automatically after ${minutes} min.`} />
         </LiveKitRoom>
       </>
     );

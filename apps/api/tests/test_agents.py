@@ -79,3 +79,10 @@ def test_admin_token_protects_dashboard_but_not_worker_or_health(client, monkeyp
     aid = ok.json()[0]["id"]
     assert client.get(f"/api/internal/agents/{aid}/runtime", headers=W).status_code == 200  # worker token only
     assert client.get("/api/health").status_code == 200
+
+
+def test_sarvam_voice_must_be_a_known_speaker(client):
+    ok = {**MIN_CFG, "voice": {"provider": "sarvam", "voice_id": "neha", "language": "hi", "speed": 1.0}}
+    assert client.post("/api/agents", json={"name": "Sarvam", "config": ok}).status_code == 201
+    bad = {**MIN_CFG, "voice": {"provider": "sarvam", "voice_id": "f786b574-daa5-4673-aa0c-cbe3e8534c02"}}
+    assert client.post("/api/agents", json={"name": "Sarvam2", "config": bad}).status_code == 422

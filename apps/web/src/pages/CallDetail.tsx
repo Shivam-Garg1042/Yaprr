@@ -31,7 +31,13 @@ export default function CallDetail() {
                 <span className="spk">{t.role}</span>{t.text}
               </div>
             ))}
-            {c.tool_calls.map((t, i) => <div key={`t${i}`} className="chip pink mono">{t.at}s · {t.name}({t.arguments ?? ""})</div>)}
+            {c.tool_calls.map((t, i) => (
+              <div key={`t${i}`} className={`chip mono ${t.status === "done" ? "good" : t.status === "error" ? "bad" : "pink"}`}
+                title={t.output}>
+                {t.at}s · {t.name}({t.arguments ?? ""}){t.status && ` → ${label(t.status)}`}
+                {t.result?.short_url && <> · <a href={t.result.short_url} target="_blank" rel="noreferrer">{t.result.provider ?? "link"}</a></>}
+              </div>
+            ))}
           </div>
         </div>
         <div className="grid" style={{ alignContent: "start" }}>

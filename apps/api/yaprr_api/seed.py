@@ -136,6 +136,18 @@ DEMO_CONTEXT = {
 }
 
 
+_HINDI_MONTHS = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"]
+
+
+def demo_context() -> dict[str, str]:
+    """DEMO_CONTEXT with the due date set to today (IST), so "due today" is actually today.
+    A fixed date made the agent say "due today, 25 November" on the 16th."""
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+    return {**DEMO_CONTEXT, "due_date": f"{now.day} {_HINDI_MONTHS[now.month - 1]}"}
+
+
 def seed_demo_agents(db: Session) -> int:
     """Insert the demo agents (published v1) if the agents table is empty."""
     if db.scalar(select(Agent.id).limit(1)):

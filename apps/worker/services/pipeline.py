@@ -7,6 +7,7 @@ just asks for a session; swapping a provider happens here (and via `.env`).
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import os
 
@@ -18,10 +19,10 @@ from livekit.agents.vad import VAD
 # "Plugins must be registered on the main thread".
 from livekit.agents import llm as lk_llm
 from livekit.agents import room_io
-from livekit.plugins import cartesia, deepgram, google, noise_cancellation, openai, silero
+from livekit.plugins import cartesia, deepgram, google, noise_cancellation, openai, sarvam, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
-from services.config import AppConfig, TurnSettings
+from services.config import DEFAULT_TTS_MODEL, DEFAULT_TTS_VOICE, AppConfig, TurnSettings
 from services.gemini import thinking_config_for
 
 logger = logging.getLogger(__name__)
@@ -132,13 +133,14 @@ def _llm_for(config: AppConfig, provider: str, model: str, effort: str = "", pri
 def build_session(config: AppConfig, vad: VAD) -> AgentSession:
     """Build a fully-configured AgentSession from app config + a prewarmed VAD."""
     logger.info(
-        "[yaprr] Pipeline: stt=%s llm=%s:%s(temp=%s, thinking=%s) tts=%s/%s turn_detector=%s "
+        "[yaprr] Pipeline: stt=%s llm=%s:%s(temp=%s, thinking=%s) tts=%s:%s/%s turn_detector=%s "
         "endpoint=%.2f-%.2fs preemptive=%s",
         config.stt_model,
         config.llm_provider,
         config.llm_model,
         config.llm_temperature,
         thinking_config_for(config.llm_model, level=config.llm_thinking_level, budget=config.llm_thinking_budget),
+        config.tts_provider,
         config.tts_model,
         config.tts_language,
         config.use_turn_detector,
@@ -150,15 +152,33 @@ def build_session(config: AppConfig, vad: VAD) -> AgentSession:
     return AgentSession(
         stt=deepgram.STT(model=config.stt_model, language=config.stt_language),
         llm=build_llm(config),
-        tts=cartesia.TTS(
-            model=config.tts_model,
-            voice=config.tts_voice,
-            language=config.tts_language,
-            speed=config.tts_speed,
-        ),
+        tts=build_tts(config),
         vad=vad,
         turn_handling=build_turn_handling(config),
         user_away_timeout=config.safety.user_away_timeout,
+    )
+
+
+def build_tts(config: AppConfig):
+    """Cartesia (default) or Sarvam Bulbul: Indian voices, streaming, and cheaper per character."""
+    if config.tts_provider == "sarvam" and not os.getenv("SARVAM_API_KEY"):
+        logger.warning("[yaprr] agent wants Sarvam TTS but SARVAM_API_KEY is not set; using Cartesia")
+        config = dataclasses.replace(config, tts_provider="cartesia", tts_model=DEFAULT_TTS_MODEL,
+                                     tts_voice=DEFAULT_TTS_VOICE)
+    if config.tts_provider == "sarvam":
+        lang = config.tts_language if "-" in config.tts_language else f"{config.tts_language}-IN"
+        return sarvam.TTS(
+            target_language_code=lang,
+            model=config.tts_model or "bulbul:v3",
+            speaker=config.tts_voice,
+            pace=config.tts_speed,
+            speech_sample_rate=16000,  # phone/WebRTC voice doesn't need 22-24 kHz
+        )
+    return cartesia.TTS(
+        model=config.tts_model,
+        voice=config.tts_voice,
+        language=config.tts_language,
+        speed=config.tts_speed,
     )
 
 

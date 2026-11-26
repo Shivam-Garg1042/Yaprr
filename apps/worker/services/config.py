@@ -37,6 +37,7 @@ DEFAULT_STT_MODEL = "nova-3"
 # gemini-2.5-flash returns 404 "no longer available to new users" (checked 2026-11-04).
 DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"   # fastest Gemini that answered reliably in tests
 DEFAULT_DISPOSITION_MODEL = "gemini-3.5-flash"  # post-call: accuracy > speed
+DEFAULT_TTS_PROVIDER = "cartesia"
 DEFAULT_TTS_MODEL = "sonic-3"
 DEFAULT_TTS_VOICE = "f786b574-daa5-4673-aa0c-cbe3e8534c02"
 DEFAULT_TTS_LANGUAGE = "hi"
@@ -141,6 +142,7 @@ class AppConfig:
     llm_temperature: float = 0.5
     llm_thinking_level: str = "minimal"    # Gemini 3.x: least thinking -> lowest TTFT
     llm_thinking_budget: int = 0           # Gemini 2.x only: 0 = no thinking tokens
+    tts_provider: str = DEFAULT_TTS_PROVIDER  # cartesia | sarvam
     tts_model: str = DEFAULT_TTS_MODEL
     tts_voice: str = DEFAULT_TTS_VOICE
     tts_language: str = DEFAULT_TTS_LANGUAGE
@@ -256,6 +258,7 @@ def load_app_config() -> AppConfig:
         llm_temperature=_env_float("LLM_TEMPERATURE", 0.5),
         llm_thinking_level=os.getenv("LLM_THINKING_LEVEL", "minimal"),
         llm_thinking_budget=_env_int("LLM_THINKING_BUDGET", 0),
+        tts_provider=os.getenv("TTS_PROVIDER", DEFAULT_TTS_PROVIDER),
         tts_model=os.getenv("TTS_MODEL", DEFAULT_TTS_MODEL),
         tts_voice=os.getenv("TTS_VOICE", DEFAULT_TTS_VOICE),
         tts_language=os.getenv("TTS_LANGUAGE", DEFAULT_TTS_LANGUAGE),

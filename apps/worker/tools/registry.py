@@ -72,9 +72,16 @@ def build_tools(names: list[str], *, customer_name: str, context: dict[str, str]
         number (e.g. a family member's smartphone). Never read the link aloud.
         The first call asks you to read the amount (and number) back; call again after they confirm."""
         async def run(idem: str) -> str:
-            result = await payment.create_payment_request(customer_name, amount, send_to_number, idempotency_key=idem)
+            result = await payment.create_payment_request(customer_name, amount, send_to_number, idempotency_key=idem,
+                                                          default_contact=context.get("customer_phone", ""))
             emit("payment_request_created", result)
-            return "Payment link sent by SMS."
+            if result.get("status") == "error":
+                return ("ERROR: the payment link could not be created right now. Apologise briefly and offer the "
+                        "Voltly app or the nearest store instead. Don't say a link was sent.")
+            if result.get("sms_sent"):
+                return f"Payment link for {amount} rupees sent by SMS. Never read the link aloud."
+            return (f"Payment link for {amount} rupees created; it goes to the customer's registered number. "
+                    "Never read the link aloud.")
         facts = {"amount": amount} | ({"send_to_number": send_to_number} if send_to_number else {})
         return await gated(ctx, "create_payment_request", facts, run)
 

@@ -55,10 +55,12 @@ export default function App() {
         <aside className="side" aria-label="Main navigation">
           <NavLink to="/" className="brand">
             <span className="logo" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 20 20">
-                {[[2, 7, 6], [6.4, 3, 14], [10.8, 5, 10], [15.2, 8, 4]].map(([x, y, h]) => (
-                  <rect key={x} x={x} y={y} width="2.6" height={h} rx="1.3" fill="#1A1430" />
-                ))}
+              {/* "y-wave": a y whose stem rolls out as a sound wave (docs/logo/logo-C-ywave.svg) */}
+              <svg width="22" height="22" viewBox="0 0 64 64">
+                <g fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M17 15l12 17" /><path d="M43 15L29 37c-3 5-7 9-12 9" />
+                </g>
+                <path d="M35 49c3.5-4.5 5.5 4.5 9 0s5.5 4.5 9 0" fill="none" stroke="#FFD54A" strokeWidth="4.5" strokeLinecap="round" />
               </svg>
             </span>
             <span><b>yaprr</b><small>voice agents, measured</small></span>

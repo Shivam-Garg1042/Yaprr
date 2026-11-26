@@ -23,7 +23,7 @@ from yaprr_api.schemas import (
     TestSessionOut,
     VersionOut,
 )
-from yaprr_api.seed import DEMO_CONTEXT
+from yaprr_api.seed import demo_context
 from yaprr_api.settings import get_settings
 from yaprr_api.stats import summarize
 
@@ -171,7 +171,7 @@ def mint_session(agent: Agent, version: int | None, *, draft: bool = False, cont
     if not (s.livekit_url and s.livekit_api_key and s.livekit_api_secret):
         raise HTTPException(503, "LiveKit is not configured on the API (LIVEKIT_URL/API_KEY/API_SECRET)")
     cfg = AgentConfig.model_validate(agent.config)
-    ctx = {k: v for k, v in DEMO_CONTEXT.items() if k in cfg.variables} | (context or {})
+    ctx = {k: v for k, v in demo_context().items() if k in cfg.variables} | (context or {})
     ctx.setdefault("persona_name", cfg.persona_name)
     room = f"{room_prefix}-{agent.id}-{uuid.uuid4().hex[:6]}"
     meta = {"agent_id": agent.id, "version": version, "draft": draft, "context": ctx}

@@ -19,8 +19,19 @@ LLM_PRICES_USD_PER_M: dict[str, tuple[float, float]] = {
 }
 
 
+# TTS, USD per 1M characters.
+TTS_PRICES_USD_PER_M_CHARS: dict[str, float] = {
+    "cartesia": 45.0,           # credit-based plans; ~$45-50 per 1M chars on the paid tiers
+    "sarvam": 3000 / 88,        # Bulbul v3: Rs 3 per 1,000 chars pay-as-you-go (sarvam.ai/api-pricing, 2026-11)
+}
+
+
 def pricing_for(config: AppConfig) -> Pricing:
+    p = config.pricing
+    tts = TTS_PRICES_USD_PER_M_CHARS.get(config.tts_provider)
+    if tts is not None:
+        p = dataclasses.replace(p, tts_usd_per_m_chars=tts)
     prices = LLM_PRICES_USD_PER_M.get(config.llm_model)
-    if not prices:
-        return config.pricing
-    return dataclasses.replace(config.pricing, llm_usd_per_m_input=prices[0], llm_usd_per_m_output=prices[1])
+    if prices:
+        p = dataclasses.replace(p, llm_usd_per_m_input=prices[0], llm_usd_per_m_output=prices[1])
+    return p

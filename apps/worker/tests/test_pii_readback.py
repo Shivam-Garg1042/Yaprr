@@ -49,3 +49,15 @@ def test_payment_stub_is_idempotent():
     a = asyncio.run(payment.create_payment_request("Ramesh", 4200, idempotency_key="room1:k"))
     b = asyncio.run(payment.create_payment_request("Ramesh", 4200, idempotency_key="room1:k"))
     assert a is b
+
+
+def test_razorpay_payload_and_stub(monkeypatch):
+    from tools import payment
+    p = payment.link_payload("Ramesh", 4200, "+91 98765-43210", "room1:create_payment_request|amount=4200")
+    assert p["amount"] == 420000 and p["customer"]["contact"] == "+919876543210" and p["notify"]["sms"] is True
+    assert len(p["reference_id"]) <= 40 and p["reference_id"] == payment.reference_id("room1:create_payment_request|amount=4200")
+    assert payment.link_payload("Ramesh", 100, "", "k")["notify"]["sms"] is False  # no number: no SMS
+
+    monkeypatch.delenv("RAZORPAY_KEY_ID", raising=False)
+    r = asyncio.run(payment.create_payment_request("Ramesh", 4200, idempotency_key="room2:k"))
+    assert r["provider"] == "stub" and r["sms_sent"] is False

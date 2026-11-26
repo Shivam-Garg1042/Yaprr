@@ -76,3 +76,25 @@ def test_llm_without_a_key_is_skipped_not_fatal(monkeypatch):
                               llm_fallbacks=(LLMSpec("groq", "qwen/qwen3.8-27b", "none"),))
     llm = build_llm(cfg)
     assert "groq" in str(getattr(llm, "_opts", "")) or getattr(llm, "model", "") == "qwen/qwen3.8-27b"
+
+
+def test_sarvam_voice_from_agent_config(monkeypatch):
+    from services.config import AppConfig
+    from services.pipeline import build_tts
+    from services.pricing import pricing_for
+    from services.runtime import apply_agent_overrides
+
+    base = AppConfig(livekit_url="x", livekit_api_key="x", livekit_api_secret="x", deepgram_api_key="x",
+                     google_api_key="x", cartesia_api_key="x")
+    cfg = apply_agent_overrides(base, {"voice": {"provider": "sarvam", "voice_id": "neha", "language": "hi", "speed": 1.05}})
+    assert (cfg.tts_provider, cfg.tts_model, cfg.tts_voice) == ("sarvam", "bulbul:v3", "neha")
+    assert round(pricing_for(cfg).tts_usd_per_m_chars, 1) == 34.1  # Rs 3 / 1K chars
+
+    monkeypatch.setenv("SARVAM_API_KEY", "x")
+    monkeypatch.setenv("CARTESIA_API_KEY", "x")
+    assert type(build_tts(cfg)).__module__.startswith("livekit.plugins.sarvam")
+    monkeypatch.delenv("SARVAM_API_KEY")
+    assert type(build_tts(cfg)).__module__.startswith("livekit.plugins.cartesia")  # no key: fall back, don't crash
+
+    back = apply_agent_overrides(base, {"voice": {"provider": "cartesia", "voice_id": "abc"}})
+    assert (back.tts_provider, back.tts_model) == ("cartesia", "sonic-3")

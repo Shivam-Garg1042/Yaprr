@@ -22,6 +22,11 @@ const BLANK: AgentConfig = {
   ],
 };
 
+const CARTESIA_DEFAULT_VOICE = "f786b574-daa5-4673-aa0c-cbe3e8534c02";
+// Sarvam Bulbul v3 speakers (female first). The API validates against the same list.
+const SARVAM_VOICES = ["neha", "priya", "ritu", "pooja", "simran", "kavya", "ishita", "shreya", "roopa",
+  "shubh", "rahul", "amit", "ratan", "rohan", "dev", "manan", "sumit", "aditya", "kabir", "varun"];
+
 const LLM_PRESETS: Record<string, { model: string; reasoning_effort: string }[]> = {
   groq: [{ model: "qwen/qwen3.8-27b", reasoning_effort: "none" }, { model: "openai/gpt-oss-20b", reasoning_effort: "low" }],
   google: [{ model: "gemini-3.5-flash-lite", reasoning_effort: "" }, { model: "gemini-3.5-flash", reasoning_effort: "" }],
@@ -156,8 +161,21 @@ export default function AgentEditor() {
             <div className="field full"><label>Fallback models (tried in order)</label>
               <Fallbacks value={cfg.llm.fallbacks} onChange={(fb) => set("llm", { ...cfg.llm, fallbacks: fb })} />
               <span className="hint">Used when the primary errors (429/503) or hangs &gt;10 s. Pick other providers: one outage shouldn't take them all. The worker skips any whose API key isn't set.</span></div>
-            <div className="field"><label htmlFor="voice">Cartesia voice ID</label>
-              <input id="voice" type="text" value={cfg.voice.voice_id} onChange={(e) => set("voice", { ...cfg.voice, voice_id: e.target.value })} /></div>
+            <div className="field"><label htmlFor="tts">Voice provider</label>
+              <select id="tts" value={cfg.voice.provider} onChange={(e) => {
+                const provider = e.target.value as AgentConfig["voice"]["provider"];
+                set("voice", { ...cfg.voice, provider, model: "", voice_id: provider === "sarvam" ? "neha" : CARTESIA_DEFAULT_VOICE });
+              }}>
+                <option value="cartesia">Cartesia Sonic-3 (~₹4 / 1K chars)</option>
+                <option value="sarvam">Sarvam Bulbul v3 (₹3 / 1K chars, Indian voices)</option></select></div>
+            {cfg.voice.provider === "sarvam" ? (
+              <div className="field"><label htmlFor="voice">Sarvam voice</label>
+                <select id="voice" value={cfg.voice.voice_id} onChange={(e) => set("voice", { ...cfg.voice, voice_id: e.target.value })}>
+                  {SARVAM_VOICES.map((v) => <option key={v} value={v}>{v}</option>)}</select></div>
+            ) : (
+              <div className="field"><label htmlFor="voice">Cartesia voice ID</label>
+                <input id="voice" type="text" value={cfg.voice.voice_id} onChange={(e) => set("voice", { ...cfg.voice, voice_id: e.target.value })} /></div>
+            )}
             <div className="field"><label htmlFor="speed">Speaking speed</label>
               <input id="speed" type="number" step="0.05" min="0.6" max="1.5" value={cfg.voice.speed} onChange={(e) => set("voice", { ...cfg.voice, speed: Number(e.target.value) })} /></div>
             <div className="field"><label htmlFor="stt">Speech-to-text language</label>

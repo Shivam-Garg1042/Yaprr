@@ -84,3 +84,28 @@ def test_visitors_see_transcripts_by_default(client, locked):
     client.post("/api/internal/calls", json=_call(aid), headers=W)
     c = client.get("/api/calls/c1").json()
     assert not c["redacted"] and c["transcript"]
+
+
+def test_warmup_dispatches_once_then_throttles(client, locked, monkeypatch):
+    from livekit import api as lk
+
+    sent = []
+
+    class FakeDispatch:
+        async def create_dispatch(self, req):
+            sent.append((req.agent_name, req.room, req.metadata))
+
+    class FakeAPI:
+        def __init__(self, *a, **k):
+            self.agent_dispatch = FakeDispatch()
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(lk, "LiveKitAPI", FakeAPI)
+    assert client.post("/api/public/warmup").json() == {"warming": True}
+    assert sent[0][0] == "yaprr-agent" and sent[0][1].startswith("warmup-") and '"warmup": true' in sent[0][2]
+    assert client.post("/api/public/warmup").json()["warming"] is False  # throttled
+    assert len(sent) == 1
+    # warm-ups don't eat anyone's demo quota
+    assert client.get("/api/public/demo", headers=_ip("9.9.9.9")).json()["limits"]["minutes_left_today"] == 5

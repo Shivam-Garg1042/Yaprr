@@ -18,6 +18,7 @@ The token's TTL is short, so a stolen token can't be reused to open new rooms la
 from __future__ import annotations
 
 import hashlib
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -107,3 +108,37 @@ def demo_session(request: Request, db: Session = Depends(get_db)):
     db.add(DemoSession(ip_hash=ip_hash, room_name=session.room_name, seconds_reserved=s.demo_max_call_seconds))
     db.commit()
     return session
+
+
+WARMUP_EVERY = timedelta(seconds=90)
+
+
+@router.post("/warmup", status_code=202)
+async def warmup(db: Session = Depends(get_db)) -> dict:
+    """Wake the voice worker while the visitor is still reading the /try page.
+
+    On LiveKit Cloud's free plan the agent scales to zero when idle, and the first call
+    then waits 10-20 s for a cold start. Dispatching a no-op job when the page opens
+    starts that cold start early. Throttled globally, and it costs a few agent-seconds.
+    """
+    s = get_settings()
+    if not (s.demo_enabled and s.livekit_url and s.livekit_api_key and s.livekit_api_secret):
+        return {"warming": False}
+    recent = db.scalar(select(func.count(DemoSession.id)).where(
+        DemoSession.created_at >= datetime.now(timezone.utc) - WARMUP_EVERY))
+    if recent:
+        return {"warming": False, "reason": "recently active"}
+    from livekit import api
+
+    room = f"warmup-{uuid.uuid4().hex[:8]}"
+    lk = api.LiveKitAPI(s.livekit_url, s.livekit_api_key, s.livekit_api_secret)
+    try:
+        await lk.agent_dispatch.create_dispatch(api.CreateAgentDispatchRequest(
+            agent_name=s.worker_agent_name, room=room, metadata='{"warmup": true}'))
+    except Exception as exc:  # noqa: BLE001 - a failed warm-up must never break the page
+        return {"warming": False, "error": type(exc).__name__}
+    finally:
+        await lk.aclose()
+    db.add(DemoSession(ip_hash="warmup", room_name=room, seconds_reserved=0))
+    db.commit()
+    return {"warming": True}

@@ -34,7 +34,7 @@ from services.events import EventLogger
 from services.pii import mask_value
 from services.pipeline import build_room_options, build_session, load_vad
 from services.pricing import LLM_PRICES_USD_PER_M, pricing_for
-from services.runtime import apply_agent_overrides, post_call_record, resolve_agent
+from services.runtime import apply_agent_overrides, parse_job_metadata, post_call_record, resolve_agent
 from services.safety import CallGuard
 
 load_dotenv()
@@ -66,10 +66,21 @@ async def entrypoint(ctx: JobContext) -> None:
     vad = ctx.proc.userdata["vad"]
     call_id = uuid.uuid4().hex
 
+    if parse_job_metadata(ctx.job.metadata).get("warmup"):
+        # Sent by the API when someone opens /try: starting this process is the point (it wakes a
+        # scaled-to-zero worker before the real call). Nothing to do in the room.
+        logger.info("[yaprr] warm-up job, exiting")
+        return
+
     resolved = await resolve_agent(ctx.job.metadata)
     config = apply_agent_overrides(base_config, resolved.config)
     config = dataclasses.replace(config, pricing=pricing_for(config))
-    log = lambda t, p: event_logger.write(t, {"call_id": call_id, "room_name": ctx.room.name, **p})  # noqa: E731
+    action_results: dict[str, list[dict]] = {}  # what payment tools actually did, attached to tool_calls below
+
+    def log(event_type: str, payload: dict) -> None:
+        event_logger.write(event_type, {"call_id": call_id, "room_name": ctx.room.name, **payload})
+        if event_type in ("payment_request_created", "payment_promise_logged"):
+            action_results.setdefault(event_type, []).append(payload)
 
     logger.info("[yaprr] New call %s | room=%s | agent=%s v%s (%s) | llm=%s:%s",
                 call_id, ctx.room.name, resolved.name, resolved.version, resolved.source,
@@ -93,8 +104,19 @@ async def entrypoint(ctx: JobContext) -> None:
 
     @session.on("function_tools_executed")
     def _on_tools(ev) -> None:
-        for call in ev.function_calls:
-            tool_calls.append({"name": call.name, "arguments": call.arguments, "at": round(time.time() - started_at, 2)})
+        # Keep the tool's answer too: "NOT done yet" (read-back asked) vs a real action is the
+        # difference between "the tool didn't work" and "the call ended before the caller confirmed".
+        for call, out in ev.zipped():
+            output = str(out.output) if out else ""
+            status = ("error" if out and out.is_error else "readback_requested" if output.startswith("NOT done yet")
+                      else "duplicate_skipped" if "Already done earlier" in output else "done")
+            entry = {"name": call.name, "arguments": call.arguments, "at": round(time.time() - started_at, 2),
+                     "status": status, "output": output[:300]}
+            event = {"create_payment_request": "payment_request_created",
+                     "log_payment_promise": "payment_promise_logged"}.get(call.name)
+            if status == "done" and event and action_results.get(event):
+                entry["result"] = action_results[event].pop(0)  # e.g. the Razorpay link id + short_url
+            tool_calls.append(entry)
 
     @session.on("close")
     def _on_close(ev) -> None:
@@ -158,7 +180,7 @@ async def entrypoint(ctx: JobContext) -> None:
                 dispositions = await extract_dispositions(
                     transcript, resolved.config.get("use_case", "collections"),
                     api_key=config.google_api_key, model=config.disposition_model,
-                    tool_calls=record["tool_calls"], questions=resolved.config.get("dispositions") or None,
+                    tool_calls=[t for t in record["tool_calls"] if t.get("status", "done") == "done"], questions=resolved.config.get("dispositions") or None,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.exception("[yaprr] Disposition extraction failed")

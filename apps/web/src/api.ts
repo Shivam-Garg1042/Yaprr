@@ -12,7 +12,7 @@ export interface AgentConfig {
   prompt: string;
   variables: string[];
   tools: string[];
-  voice: { provider: "cartesia"; voice_id: string; language: string; speed: number };
+  voice: { provider: "cartesia" | "sarvam"; model?: string; voice_id: string; language: string; speed: number };
   llm: { provider: Provider; model: string; temperature: number; reasoning_effort: string; fallbacks: LLMSpec[] };
   stt: { provider: "deepgram"; model: string; language: string };
   turn: { endpoint_min_delay: number | null; endpoint_max_delay: number | null; interrupt_min_duration: number | null; interrupt_min_words: number | null; preemptive_generation: boolean | null };
@@ -43,7 +43,8 @@ export interface CallDetail extends CallSummary {
   context: Record<string, string>; pipeline: Record<string, unknown>;
   metrics: { latency?: Record<string, { p50_ms: number | null; p95_ms: number | null; n: number }>; usage?: Record<string, number>; cost?: { inr_total: number; inr_per_minute: number | null; usd: Record<string, number>; inr?: Record<string, number> } };
   dispositions: { answers?: Record<string, unknown> | null; error?: string; status?: string; model?: string; attempts?: number };
-  tool_calls: { name: string; arguments?: string; at: number }[];
+  tool_calls: { name: string; arguments?: string; at: number; status?: string; output?: string;
+    result?: { short_url?: string | null; link_id?: string; provider?: string } }[];
   transcript: Turn[];
   redacted?: boolean;  // visitor view: transcript, context and free-text answers removed
 }
@@ -112,6 +113,7 @@ export const api = {
   duplicate: (id: string) => req<Agent>(`/api/agents/${id}/duplicate`, { method: "POST" }),
   demo: () => req<DemoInfo>("/api/public/demo"),
   demoSession: () => req<SessionOut>("/api/public/demo-session", { method: "POST" }),
+  warmup: () => req<{ warming: boolean }>("/api/public/warmup", { method: "POST" }).catch(() => ({ warming: false })),
 };
 
 export interface SessionOut { livekit_url: string; token: string; room_name: string; agent_version: number | null }

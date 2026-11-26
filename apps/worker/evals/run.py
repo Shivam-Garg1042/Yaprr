@@ -39,7 +39,7 @@ for _k in ("LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "DEEPGRAM_API
 from livekit.agents import AgentSession  # noqa: E402
 from livekit.agents.llm import ChatContext  # noqa: E402
 
-from agents.configured_agent import ConfiguredAgent  # noqa: E402
+from agents.configured_agent import IST, ConfiguredAgent  # noqa: E402
 from evals import scoring  # noqa: E402
 from services.call_metrics import CallMetrics  # noqa: E402
 from services.config import load_app_config  # noqa: E402
@@ -196,7 +196,8 @@ async def main() -> None:
     resolved = await resolve_agent(meta)
     config = apply_agent_overrides(load_app_config(), resolved.config)
     config = dataclasses.replace(config, pricing=pricing_for(config))
-    context = {**resolved.context, **golden.get("agent_context", {})}
+    today = datetime.now(IST)
+    context = {**resolved.context, **golden.get("agent_context", {}), "due_date": today.strftime("%d %B")}
 
     provider, model = os.getenv("EVAL_LLM", "openai:gpt-4.1-mini").split(":", 1)
     caller_llm = _llm_for(dataclasses.replace(config, llm_temperature=0.7), provider, model)

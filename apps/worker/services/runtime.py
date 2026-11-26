@@ -27,6 +27,8 @@ from services.config import AppConfig, LLMSpec
 
 logger = logging.getLogger(__name__)
 
+TTS_DEFAULT_MODEL = {"cartesia": "sonic-3", "sarvam": "bulbul:v3"}
+
 LOCAL_DEMO = Path(__file__).resolve().parents[1] / "local_agents" / "demo_collections.json"
 
 
@@ -126,7 +128,11 @@ def apply_agent_overrides(base: AppConfig, cfg: dict[str, Any]) -> AppConfig:
         if llm.get("provider") != base.llm_provider:
             changes |= {"llm_base_url": "", "llm_api_key": ""}  # env URL/key belonged to the old provider
     if voice:
-        changes |= {"tts_voice": voice.get("voice_id", base.tts_voice), "tts_speed": voice.get("speed", base.tts_speed),
+        provider = voice.get("provider", base.tts_provider)
+        default_model = TTS_DEFAULT_MODEL.get(provider, base.tts_model)
+        model = voice.get("model") or (base.tts_model if provider == base.tts_provider else default_model)
+        changes |= {"tts_provider": provider, "tts_model": model,
+                    "tts_voice": voice.get("voice_id", base.tts_voice), "tts_speed": voice.get("speed", base.tts_speed),
                     "tts_language": voice.get("language", base.tts_language)}
     if stt:
         changes |= {"stt_model": stt.get("model", base.stt_model), "stt_language": stt.get("language", base.stt_language)}
